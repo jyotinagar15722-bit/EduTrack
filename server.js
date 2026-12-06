@@ -1,31 +1,25 @@
 
-// EduTrack - Backend Server
-
 const express = require("express");
 const path = require("path");
-const db = require("./database");
+const { db, initDatabase } = require("./database");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Serve frontend files
 app.use(express.static(__dirname, { index: false }));
 
-// GET API - Fetch all students
-app.get("/api/students", (req, res) => {
+// GET - Fetch all students
+app.get("/api/students", async (req, res) => {
     try {
-        const students = db.prepare(`
-            SELECT *
-            FROM students
+        const result = await db.query(`
+            SELECT * FROM students
             ORDER BY id ASC
-        `).all();
+        `);
 
-        res.json(students);
-
+        res.json(result.rows);
     } catch (error) {
         console.error("Fetch Error:", error);
         res.status(500).json({
@@ -34,58 +28,49 @@ app.get("/api/students", (req, res) => {
     }
 });
 
-// POST API - Add student
-app.post("/api/students", (req, res) => {
+// POST - Add student
+app.post("/api/students", async (req, res) => {
     try {
-        const {
-            name, roll, email, phone, course, status
-        } = req.body;
+        const { name, roll, email, phone, course, status } = req.body;
 
-        if (!name || !String(name).trim() ||
-            !roll || !String(roll).trim()) {
+        if (!name?.trim() || !roll?.trim()) {
             return res.status(400).json({
                 message: "Name and Roll Number are required."
             });
         }
 
-        const result = db.prepare(`
+        const result = await db.query(`
             INSERT INTO students
             (name, roll, email, phone, course, status)
-            VALUES (?, ?, ?, ?, ?, ?)
-        `).run(
-            String(name).trim(),
-            String(roll).trim(),
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING *
+        `, [
+            name.trim(),
+            roll.trim(),
             email || "",
             phone || "",
             course || "",
             status === "Inactive" ? "Inactive" : "Active"
-        );
-
-        const student = db.prepare(
-            "SELECT * FROM students WHERE id = ?"
-        ).get(result.lastInsertRowid);
+        ]);
 
         res.status(201).json({
             message: "Student saved successfully.",
-            student
+            student: result.rows[0]
         });
 
     } catch (error) {
-        console.error("Add Student Error:", error);
+        console.error("Add Error:", error);
         res.status(500).json({
             message: "Unable to save student."
         });
     }
 });
 
-// PUT API - Update student
-app.put("/api/students/:id", (req, res) => {
+// PUT - Update student
+app.put("/api/students/:id", async (req, res) => {
     try {
         const id = Number(req.params.id);
-
-        const {
-            name, roll, email, phone, course, status
-        } = req.body;
+        const { name, roll, email, phone, course, status } = req.body;
 
         if (!Number.isInteger(id) || id <= 0) {
             return res.status(400).json({
@@ -93,45 +78,41 @@ app.put("/api/students/:id", (req, res) => {
             });
         }
 
-        if (!name || !String(name).trim() ||
-            !roll || !String(roll).trim()) {
+        if (!name?.trim() || !roll?.trim()) {
             return res.status(400).json({
                 message: "Name and Roll Number are required."
             });
         }
 
-        const result = db.prepare(`
+        const result = await db.query(`
             UPDATE students
-            SET name = ?,
-                roll = ?,
-                email = ?,
-                phone = ?,
-                course = ?,
-                status = ?
-            WHERE id = ?
-        `).run(
-            String(name).trim(),
-            String(roll).trim(),
+            SET name = $1,
+                roll = $2,
+                email = $3,
+                phone = $4,
+                course = $5,
+                status = $6
+            WHERE id = $7
+            RETURNING *
+        `, [
+            name.trim(),
+            roll.trim(),
             email || "",
             phone || "",
             course || "",
             status === "Inactive" ? "Inactive" : "Active",
             id
-        );
+        ]);
 
-        if (result.changes === 0) {
+        if (result.rowCount === 0) {
             return res.status(404).json({
                 message: "Student not found."
             });
         }
 
-        const student = db.prepare(
-            "SELECT * FROM students WHERE id = ?"
-        ).get(id);
-
         res.json({
             message: "Student updated successfully.",
-            student
+            student: result.rows[0]
         });
 
     } catch (error) {
@@ -142,8 +123,8 @@ app.put("/api/students/:id", (req, res) => {
     }
 });
 
-// DELETE API - Delete student
-app.delete("/api/students/:id", (req, res) => {
+// DELETE - Delete student
+app.delete("/api/students/:id", async (req, res) => {
     try {
         const id = Number(req.params.id);
 
@@ -153,11 +134,13 @@ app.delete("/api/students/:id", (req, res) => {
             });
         }
 
-        const result = db.prepare(
-            "DELETE FROM students WHERE id = ?"
-        ).run(id);
+        const result = await db.query(`
+            DELETE FROM students
+            WHERE id = $1
+            RETURNING id
+        `, [id]);
 
-        if (result.changes === 0) {
+        if (result.rowCount === 0) {
             return res.status(404).json({
                 message: "Student not found."
             });
@@ -175,16 +158,27 @@ app.delete("/api/students/:id", (req, res) => {
     }
 });
 
-// Open website
+// Website
 app.get("/", (req, res) => {
     res.sendFile(path.join(__dirname, "index.html"));
 });
 
-// Start server
-app.listen(PORT, "0.0.0.0", () => {
-    console.log("--------------------------------");
-    console.log("EduTrack Server Started!");
-    console.log("Port:", PORT);
-    console.log("Database: students.db");
-    console.log("--------------------------------");
-});
+// Start only after database is ready
+async function startServer() {
+    try {
+        await initDatabase();
+
+        app.listen(PORT, "0.0.0.0", () => {
+            console.log("--------------------------------");
+            console.log("EduTrack Server Started!");
+            console.log("Port:", PORT);
+            console.log("Database: Neon PostgreSQL");
+            console.log("--------------------------------");
+        });
+    } catch (error) {
+        console.error("Server startup failed:", error);
+        process.exit(1);
+    }
+}
+
+startServer();
