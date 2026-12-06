@@ -6,7 +6,7 @@ const path = require("path");
 const db = require("./database");
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 // Middleware
 app.use(express.json());
@@ -34,7 +34,7 @@ app.get("/api/students", (req, res) => {
     }
 });
 
-// POST API - Add student permanently
+// POST API - Add student
 app.post("/api/students", (req, res) => {
     try {
         const {
@@ -64,8 +64,6 @@ app.post("/api/students", (req, res) => {
         const student = db.prepare(
             "SELECT * FROM students WHERE id = ?"
         ).get(result.lastInsertRowid);
-
-        console.log("Student permanently saved:", student);
 
         res.status(201).json({
             message: "Student saved successfully.",
@@ -131,8 +129,6 @@ app.put("/api/students/:id", (req, res) => {
             "SELECT * FROM students WHERE id = ?"
         ).get(id);
 
-        console.log("Student updated:", student);
-
         res.json({
             message: "Student updated successfully.",
             student
@@ -167,8 +163,6 @@ app.delete("/api/students/:id", (req, res) => {
             });
         }
 
-        console.log("Student deleted. ID:", id);
-
         res.json({
             message: "Student deleted successfully."
         });
@@ -187,10 +181,10 @@ app.get("/", (req, res) => {
 });
 
 // Start server
-app.listen(PORT, "127.0.0.1", () => {
+app.listen(PORT, "0.0.0.0", () => {
     console.log("--------------------------------");
     console.log("EduTrack Server Started!");
-    console.log("Website: http://localhost:3000");
+    console.log("Port:", PORT);
     console.log("Database: students.db");
     console.log("--------------------------------");
 });
