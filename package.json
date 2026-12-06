@@ -1,0 +1,14 @@
+
+{
+  "name": "edutrack-student-management",
+  "version": "1.0.0",
+  "description": "EduTrack Student Management System",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "express": "^5.1.0"
+  }
+}
