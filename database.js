@@ -1,61 +1,50 @@
 
-// EduTrack - SQLite Database Connection
+const { Pool } = require("pg");
+require("dotenv").config();
 
-const Database = require("better-sqlite3");
-const path = require("path");
-
-// Connect to the existing database file
-const dbPath = path.join(__dirname, "students.db");
-const db = new Database(dbPath);
-
-// Enable foreign key support
-db.pragma("foreign_keys = ON");
-
-// Create table only if it does not already exist
-db.exec(`
-    CREATE TABLE IF NOT EXISTS students (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        roll TEXT,
-        email TEXT,
-        phone TEXT,
-        course TEXT,
-        status TEXT DEFAULT 'Active',
-        created_at TEXT DEFAULT CURRENT_TIMESTAMP
-    )
-`);
-
-// Check existing table columns
-const existingColumns = db.pragma("table_info(students)");
-const columnNames = existingColumns.map(column => column.name);
-
-// Add missing columns without deleting existing records
-const migrations = [
-    ["name", "TEXT"],
-    ["roll", "TEXT"],
-    ["email", "TEXT"],
-    ["phone", "TEXT"],
-    ["course", "TEXT"],
-    ["status", "TEXT DEFAULT 'Active'"],
-    ["created_at", "TEXT"]
-];
-
-for (const [column, definition] of migrations) {
-    if (!columnNames.includes(column)) {
-        db.exec(
-            `ALTER TABLE students ADD COLUMN ${column} ${definition}`
-        );
-    }
+if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL is missing in Environment Variables.");
 }
 
-// Fill blank or missing status values
-db.prepare(`
-    UPDATE students
-    SET status = 'Active'
-    WHERE status IS NULL OR TRIM(status) = ''
-`).run();
+const db = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: {
+        rejectUnauthorized: false
+    }
+});
 
-console.log("Student Database Connected Successfully!");
-console.log("Database location:", dbPath);
+async function initDatabase() {
+    await db.query(`
+        CREATE TABLE IF NOT EXISTS students (
+            id BIGSERIAL PRIMARY KEY,
+            name TEXT NOT NULL,
+            roll TEXT,
+            email TEXT,
+            phone TEXT,
+            course TEXT,
+            status TEXT DEFAULT 'Active',
+            created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+        )
+    `);
 
-module.exports = db;
+    await db.query(`
+        ALTER TABLE students
+        ADD COLUMN IF NOT EXISTS roll TEXT,
+        ADD COLUMN IF NOT EXISTS email TEXT,
+        ADD COLUMN IF NOT EXISTS phone TEXT,
+        ADD COLUMN IF NOT EXISTS course TEXT,
+        ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'Active',
+        ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+    `);
+
+    await db.query(`
+        UPDATE students
+        SET status = 'Active'
+        WHERE status IS NULL OR TRIM(status) = ''
+    `);
+
+    console.log("Neon PostgreSQL Connected Successfully!");
+    console.log("Student table is ready.");
+}
+
+module.exports = { db, initDatabase };
